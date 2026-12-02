@@ -1,0 +1,127 @@
+{
+  "plan_id": "PLAN-B-WRONG-DEVICE",
+  "title": "反事实：真正回退的凭单指向不支持甲区的在役装置",
+  "mode": "percase",
+  "legal": {
+    "order": "LEGAL-2026-1202-B",
+    "revoked": false,
+    "expires_at_shift": 6,
+    "onsite_granted_shift": 1,
+    "test_window": {
+      "start": 0,
+      "end": 5
+    },
+    "cabinet_state": "locked",
+    "restore_areas": [
+      "OLD-JIA"
+    ]
+  },
+  "deployment": {
+    "machine": "M1",
+    "gen5_contract": "field-ops-v5",
+    "gen6_contract": "field-ops-v6",
+    "min_installed_generation": 5
+  },
+  "old_areas": [
+    {
+      "id": "OLD-JIA",
+      "restorable": true,
+      "revocation_proof": "REVOKE-OLD-JIA-1142",
+      "note": "旧甲区：当班现场法务与保全员按本次接班实测重新授予"
+    },
+    {
+      "id": "OLD-BING",
+      "restorable": false,
+      "revocation_proof": "REVOKE-OLD-BING-2077",
+      "note": "旧丙区：早已撤权；撤权证明只用于拦住旧合法镜像"
+    },
+    {
+      "id": "OLD-DING",
+      "restorable": true,
+      "revocation_proof": "REVOKE-OLD-DING-3051",
+      "note": "旧丁区：上周未核入，可在本次接班现场重新授予"
+    }
+  ],
+  "components": [
+    {
+      "id": "CORE-GEN6",
+      "supports": [
+        "A"
+      ],
+      "in_service_generations": [
+        5
+      ],
+      "digest": "sha256:80fe309275dffc67802278351a91e215fde72a3fe153e5294513f29f2f268c75",
+      "protects": [
+        "OLD-JIA"
+      ],
+      "note": "在役装置只支持第 5 代，不支持旧甲区"
+    },
+    {
+      "id": "READER-NEW-B",
+      "supports": [
+        "B"
+      ],
+      "removed_at": 2,
+      "present": false,
+      "digest": "sha256:3cd4bbcf18c7155619a2eebd55db1f6692934ab1f338c01566dca803f982b329",
+      "protects": [
+        "OLD-JIA"
+      ]
+    },
+    {
+      "id": "INDEX-GEN6",
+      "supports": [
+        "D"
+      ],
+      "in_service_generations": [
+        5,
+        6
+      ],
+      "digest": "sha256:c180f41fd896e3a72aa0c818be54d91eb65e7cd69be2e8e8b876e196f2370c7f",
+      "protects": [
+        "OLD-DING"
+      ],
+      "note": "本代索引件，支持旧丁区"
+    }
+  ],
+  "areas": [
+    {
+      "id": "A",
+      "exhibit": "旧甲展室",
+      "requires": [
+        "OLD-JIA"
+      ],
+      "applicable_from_shift": 0,
+      "revocation_proof": "REVOKE-ITEM-A-5001"
+    },
+    {
+      "id": "B",
+      "exhibit": "新乙展室",
+      "requires": [
+        "OLD-JIA"
+      ],
+      "applicable_from_shift": 0,
+      "revocation_proof": "REVOKE-ITEM-B-5002",
+      "new_item": true
+    },
+    {
+      "id": "C",
+      "exhibit": "旧丙展室",
+      "requires": [
+        "OLD-BING"
+      ],
+      "applicable_from_shift": 0,
+      "revocation_proof": "REVOKE-ITEM-C-5003"
+    },
+    {
+      "id": "D",
+      "exhibit": "旧丁展室",
+      "requires": [
+        "OLD-DING"
+      ],
+      "applicable_from_shift": 4,
+      "revocation_proof": "REVOKE-ITEM-D-5004"
+    }
+  ]
+}

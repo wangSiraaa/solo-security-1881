@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from . import controller
+from . import controller, protection
 from .errors import CtlError, PowerCut
 from .packages import verify_package
 from .report import (
@@ -215,6 +215,118 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Protection-plan commands (展室防护配置单)
+# ---------------------------------------------------------------------------
+
+def _sync_plan(state: Dict[str, Any], plan: Dict[str, Any]) -> None:
+    state.setdefault("protection_plans", {})[plan["plan_id"]] = plan
+
+
+def _print_plan(plan: Dict[str, Any], state: Dict[str, Any], as_json: bool) -> None:
+    if as_json:
+        _print_json(plan)
+    else:
+        print(protection.format_status(protection.plan_status(plan, state)))
+
+
+def cmd_protection_plan(args: argparse.Namespace) -> int:
+    store = _store(args)
+    state = _load_state(store)
+    definition = _load_json_file(args.definition)
+    plan = protection.build_plan(definition)
+    _sync_plan(state, plan)
+    store.save(state)
+    _print_plan(plan, state, args.json)
+    return 0
+
+
+def _load_plan(args: argparse.Namespace, state: Dict[str, Any]) -> Dict[str, Any]:
+    plans = state.get("protection_plans", {})
+    if args.plan not in plans:
+        raise CtlError(f"没有配置单 {args.plan}；请先运行 protection-plan 载入定义")
+    return plans[args.plan]
+
+
+def cmd_protection_authorize(args: argparse.Namespace) -> int:
+    store = _store(args)
+    state = _load_state(store)
+    plan = _load_plan(args, state)
+    result = protection.authorize_initial(store, state, plan)
+    _print_plan(plan, state, args.json)
+    return 0 if result.get("status") != "pending_review" else 3
+
+
+def cmd_protection_cancel(args: argparse.Namespace) -> int:
+    store = _store(args)
+    state = _load_state(store)
+    plan = _load_plan(args, state)
+    protection.cancel_upgrade(store, state, plan, new_item_ids=args.new_item)
+    _print_plan(plan, state, args.json)
+    return 0
+
+
+def cmd_protection_restore(args: argparse.Namespace) -> int:
+    store = _store(args)
+    state = _load_state(store)
+    plan = _load_plan(args, state)
+    authorization = _load_json_file(args.auth) if args.auth else None
+    result = protection.request_restore(
+        store, state, plan, args.old_area, authorization=authorization
+    )
+    _print_plan(plan, state, args.json)
+    return 0 if result.get("status") != "blocked" else 3
+
+
+def cmd_protection_approve(args: argparse.Namespace) -> int:
+    store = _store(args)
+    state = _load_state(store)
+    plan = _load_plan(args, state)
+    protection.approve_restore(store, state, plan, args.record, result=args.result)
+    _print_plan(plan, state, args.json)
+    return 0
+
+
+def cmd_protection_reboot(args: argparse.Namespace) -> int:
+    store = _store(args)
+    state = _load_state(store)
+    plan = _load_plan(args, state)
+    outcome = protection.perform_reboot(store, state, plan, result=args.result)
+    if args.json:
+        _print_json(outcome)
+    else:
+        r = outcome["receipt"]
+        print(f"🔁 真正回退启动回执 {r['receipt_id']}：{r['slot']} 槽第 {r['generation']} 代/{r['result']}")
+        print(protection.format_status(protection.plan_status(plan, state)))
+    return 0
+
+
+def cmd_protection_reject(args: argparse.Namespace) -> int:
+    store = _store(args)
+    state = _load_state(store)
+    plan = _load_plan(args, state)
+    protection.reject_revocation(store, state, plan)
+    _print_plan(plan, state, args.json)
+    return 0
+
+
+def cmd_protection_show(args: argparse.Namespace) -> int:
+    state = _load_state(_store(args))
+    if args.plan:
+        plan = _load_plan(args, state)
+        _print_plan(plan, state, args.json)
+    elif args.json:
+        _print_json(state.get("protection_plans", {}))
+    else:
+        plans = state.get("protection_plans", {})
+        if not plans:
+            print("没有载入任何防护配置单。")
+        for plan in plans.values():
+            print(protection.format_status(protection.plan_status(plan, state)))
+            print()
+    return 0
+
+
 def cmd_show(args: argparse.Namespace) -> int:
     state = _load_state(_store(args))
     if args.json:
@@ -335,6 +447,53 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("report", help="输出全部 Markdown 记录")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("protection-plan", help="载入展室防护配置单定义（按区域、旧区、组件）")
+    p.add_argument("definition", help="配置单 JSON 路径")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_protection_plan)
+
+    p = sub.add_parser("protection-authorize", help="当班许可实用：按实启与组件字节判定适用配置项")
+    p.add_argument("plan")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_protection_authorize)
+
+    p = sub.add_parser("protection-cancel", help="取消升级：立即收回新项，再恢复仍承担的旧区")
+    p.add_argument("plan")
+    p.add_argument("--new-item", action="append", default=None, help="被取消的新项区域 id；可重复")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_protection_cancel)
+
+    p = sub.add_parser("protection-restore", help="逐件恢复一个仍被承担的旧区（审批前只挂待核）")
+    p.add_argument("plan")
+    p.add_argument("old_area", help="旧区 id")
+    p.add_argument("--auth", help="percase 或改走现场复授予时的现场法务实测 JSON")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_protection_restore)
+
+    p = sub.add_parser("protection-approve", help="接班测试确认：pass 才真正置为已覆盖")
+    p.add_argument("plan")
+    p.add_argument("record", help="待确认的恢复记录 id")
+    p.add_argument("--result", choices=["pass", "fail"], default="pass")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_protection_approve)
+
+    p = sub.add_parser("protection-reboot", help="记录真正回退启动后的开机回执，供重开后回查")
+    p.add_argument("plan")
+    p.add_argument("--result", choices=["pass", "fail"], default="pass")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_protection_reboot)
+
+    p = sub.add_parser("protection-reject", help="撤销一笔批准（含转班前最后一笔）")
+    p.add_argument("plan")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_protection_reject)
+
+    p = sub.add_parser("protection-show", help="查看配置单：适用项、旧区、待核、转班/跳班回查")
+    p.add_argument("plan", nargs="?")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_protection_show)
+
     return parser
 
 

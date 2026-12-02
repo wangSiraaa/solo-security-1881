@@ -238,6 +238,60 @@ python3 -m museum_update show M3
 
 完整实际输出见 `records/acceptance-demo.md`。
 
+## 展室防护配置单（取消升级后哪些区域真正回到展厅）
+
+除双槽更新外，控制器还维护一份按展室区域填写的**防护配置单**。它不改变回退、
+烧桥或回执语义，只读取实启回执、现役槽、旧合同现场操作和班次时钟，据此判定：
+**哪一项防护真正回到展厅、哪一项仍该关着，以及一项究竟从哪个旧区承接。**
+
+配置单分两种经营办法（`mode`）：
+
+- `preapproved`：升级前按每种中止阶段**预签复役票**。回退时使用签票时冻结的
+  `restore_areas`，法务可离线；但**已失去许可的票（过期/未覆盖）不能再用**。
+- `percase`：只沿当前可办区**逐件恢复**，由现场法务和保全员按本次接班实测重新授予。
+  可接纳上周未核入的新区域；批准前必须由接班测试确认，缺证只挂待核。
+
+两者共用同一硬约束：任何复役路径都先要有**撤权证明**；旧区即使能读到旧合法镜像，
+也不会因“读得到”就解禁（旧丙区永远被拦）。实启回查按**真正上岗位**判断，而不是
+“文件在场”。
+
+常用命令（示例定义见 `orders/protection-plan.*.json`、`inputs/onsite-auth-ding.json`）：
+
+```bash
+# 载入配置单定义
+python3 -m museum_update --state-dir /tmp/museum-lab \
+  protection-plan orders/protection-plan.preapproved.json
+
+# 当班许可实用：按实启回执/组件字节判定适用项
+python3 -m museum_update --state-dir /tmp/museum-lab \
+  protection-authorize PLAN-A-PREAPPROVED
+
+# 取消升级：立即收回新项，再恢复仍承担的旧区
+python3 -m museum_update --state-dir /tmp/museum-lab \
+  protection-cancel PLAN-A-PREAPPROVED
+
+# 逐件恢复一个旧区；percase 或改走现场复授予时附 --auth
+python3 -m museum_update --state-dir /tmp/museum-lab \
+  protection-restore PLAN-B-PERCASE OLD-DING --auth inputs/onsite-auth-ding.json
+
+# 接班测试确认（pass 才真正放开；fail 继续待核）
+python3 -m museum_update --state-dir /tmp/museum-lab \
+  protection-approve PLAN-B-PERCASE PLAN-B-PERCASE-RESTORE-OLD-DING --result pass
+
+# 真正回退启动后的重开回查
+python3 -m museum_update --state-dir /tmp/museum-lab \
+  protection-reboot PLAN-B-PERCASE
+
+# 撤销一笔批准（含转班前最后一笔），并查看转班/跳班回查
+python3 -m museum_update --state-dir /tmp/museum-lab protection-reject PLAN-B-PERCASE
+python3 -m museum_update --state-dir /tmp/museum-lab protection-show PLAN-B-PERCASE
+```
+
+两种办法都能开旧甲区；旧丙区被撤权证明拦住，不因读取旧合法镜像解禁。反事实
+`protection-plan.wrong-device.json`（回退凭单指向不支持甲区的在役装置）与
+`protection-plan.cabinet-fault.json`（启机不变但甲柜现场锁态故障）都会让甲柜继续留锁。
+完整实际输出见 `records/protection-plan.md`。
+
 ## 发布包结构
 
 ```text

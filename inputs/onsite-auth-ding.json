@@ -1,0 +1,8 @@
+{
+  "order": "LEGAL-ONSITE-1202-D",
+  "test_window": { "start": 3, "end": 5 },
+  "cabinet_state": "locked",
+  "restore_areas": ["OLD-DING"],
+  "granted_by": ["legal-wang", "safety-chen"],
+  "note": "本周当班现场法务与保全员对旧丁区按本次接班实测重新授予；旧甲区不在本票内（沿用预签/原授予）"
+}
